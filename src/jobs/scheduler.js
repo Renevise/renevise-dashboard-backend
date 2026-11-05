@@ -16,9 +16,7 @@ const { postAttendanceToSnow } = require('../services/servicenow.service');
 
 // ── Auto clock-out helpers ────────────────────────────────────────────────────
 
-const { DEPT_CUTOFF_MINUTES: AUTO_DEPT_CUTOFF, getShiftEndMs } = require('../config/shiftConfig');
-const AUTO_MIN_FULL_DAY = 8.0;
-const AUTO_MIN_HALF_DAY = 4.5;
+const { DEPT_CUTOFF_MINUTES: AUTO_DEPT_CUTOFF, DEPT_MIN_HOURS_FULL_DAY, DEPT_MIN_HOURS_HALF_DAY, getShiftEndMs } = require('../config/shiftConfig');
 
 function autoPktMinutes(ms) {
     return Math.floor(ms / 60000 + 5 * 60) % 1440;
@@ -31,14 +29,17 @@ function autoFormatTime(tsMs) {
     });
 }
 
-function autoDetermineStatus(clockInMs, actualClockOutMs, workedHours, department) {
-    const cutoff     = AUTO_DEPT_CUTOFF[department] ?? AUTO_DEPT_CUTOFF['ServiceNow'];
+function autoDetermineStatus(clockInMs, actualClockOutMs, workedSec, department) {
+    const dept       = department ?? 'ServiceNow';
+    const cutoff     = AUTO_DEPT_CUTOFF[dept] ?? AUTO_DEPT_CUTOFF['ServiceNow'];
     const isLate     = autoPktMinutes(clockInMs) > cutoff;
-    const shiftEndMs = getShiftEndMs(clockInMs, department);
+    const shiftEndMs = getShiftEndMs(clockInMs, dept);
     const leftEarly  = actualClockOutMs < shiftEndMs;
-    if (workedHours >= AUTO_MIN_FULL_DAY) return isLate ? 'Late' : 'Present';
-    if (!leftEarly)                       return isLate ? 'Late' : 'Present';
-    if (workedHours >= AUTO_MIN_HALF_DAY) return 'Early Leave';
+    const minFullSec = (DEPT_MIN_HOURS_FULL_DAY[dept] ?? DEPT_MIN_HOURS_FULL_DAY['ServiceNow']) * 3600;
+    const minHalfSec = (DEPT_MIN_HOURS_HALF_DAY[dept] ?? DEPT_MIN_HOURS_HALF_DAY['ServiceNow']) * 3600;
+    if (workedSec >= minFullSec) return isLate ? 'Late' : 'Present';
+    if (!leftEarly)              return isLate ? 'Late' : 'Present';
+    if (workedSec >= minHalfSec) return 'Early Leave';
     return 'Half Day';
 }
 
@@ -373,7 +374,7 @@ async function runAutoClockOutJob() {
                 const workedHours       = parseFloat((workedSec / 3600).toFixed(2));
                 const breakMinutes      = Math.round(totalBreakSec / 60);
                 const shiftDurationMins = Math.floor((calcMs - record.clockInMs) / 60000);
-                const status            = autoDetermineStatus(record.clockInMs, rawAutoMs, workedHours, department);
+                const status            = autoDetermineStatus(record.clockInMs, rawAutoMs, workedSec, department);
                 const isLate            = autoPktMinutes(record.clockInMs) > (AUTO_DEPT_CUTOFF[department] ?? AUTO_DEPT_CUTOFF['ServiceNow']);
 
                 await AttendanceModel.findByIdAndUpdate(record._id, {

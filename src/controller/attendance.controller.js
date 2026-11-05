@@ -4,9 +4,7 @@ const CompanyOffModel = require('../model/company-off.model');
 const LeaveModel      = require('../model/leave.model');
 const ClientOffModel  = require('../model/client-off.model');
 const { postAttendanceToSnow } = require('../services/servicenow.service');
-const { DEPT_CUTOFF_MINUTES, getShiftEndMs } = require('../config/shiftConfig');
-const MIN_HOURS_FULL_DAY = 8.0;
-const MIN_HOURS_HALF_DAY = 4.5;
+const { DEPT_CUTOFF_MINUTES, DEPT_MIN_HOURS_FULL_DAY, DEPT_MIN_HOURS_HALF_DAY, getShiftEndMs } = require('../config/shiftConfig');
 
 function pktMinutes(ms) {
     return Math.floor(ms / 60000 + 5 * 60) % 1440;
@@ -26,14 +24,17 @@ function formatTime(tsMs) {
     });
 }
 
-function determineStatus(clockInMs, actualClockOutMs, workedHours, department) {
-    const cutoff     = DEPT_CUTOFF_MINUTES[department] ?? DEPT_CUTOFF_MINUTES['ServiceNow'];
+function determineStatus(clockInMs, actualClockOutMs, workedSec, department) {
+    const dept       = department ?? 'ServiceNow';
+    const cutoff     = DEPT_CUTOFF_MINUTES[dept] ?? DEPT_CUTOFF_MINUTES['ServiceNow'];
     const isLate     = pktMinutes(clockInMs) > cutoff;
-    const shiftEndMs = getShiftEndMs(clockInMs, department);
+    const shiftEndMs = getShiftEndMs(clockInMs, dept);
     const leftEarly  = actualClockOutMs < shiftEndMs;
-    if (workedHours >= MIN_HOURS_FULL_DAY) return isLate ? 'Late' : 'Present';
-    if (!leftEarly)                        return isLate ? 'Late' : 'Present';
-    if (workedHours >= MIN_HOURS_HALF_DAY) return 'Early Leave';
+    const minFullSec = (DEPT_MIN_HOURS_FULL_DAY[dept] ?? DEPT_MIN_HOURS_FULL_DAY['ServiceNow']) * 3600;
+    const minHalfSec = (DEPT_MIN_HOURS_HALF_DAY[dept] ?? DEPT_MIN_HOURS_HALF_DAY['ServiceNow']) * 3600;
+    if (workedSec >= minFullSec) return isLate ? 'Late' : 'Present';
+    if (!leftEarly)              return isLate ? 'Late' : 'Present';
+    if (workedSec >= minHalfSec) return 'Early Leave';
     return 'Half Day';
 }
 
@@ -111,7 +112,7 @@ async function clockOut(req, res) {
         const breakMinutes      = Math.round(totalBreakSec / 60);
         const shiftDurationMins = Math.floor((calcMs - record.clockInMs) / 60000);
         const clockOutMs        = actualClockOutMs;
-        const status            = determineStatus(record.clockInMs, actualClockOutMs, workedHours, department);
+        const status            = determineStatus(record.clockInMs, actualClockOutMs, workedSec, department);
 
         const isLate = pktMinutes(record.clockInMs) > (DEPT_CUTOFF_MINUTES[department] ?? DEPT_CUTOFF_MINUTES['ServiceNow']);
 
