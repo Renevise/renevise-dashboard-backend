@@ -97,8 +97,7 @@ async function clockOut(req, res) {
         const department = user?.department ?? 'ServiceNow';
 
         const actualClockOutMs = Date.now();
-        const shiftEndMs       = getShiftEndMs(record.clockInMs, department);
-        const calcMs           = Math.min(actualClockOutMs, shiftEndMs);
+        const calcMs           = actualClockOutMs;
 
         // Compute break from DB — cap active break at shift end
         const activeBreakSec = record.activeBreakStartMs
