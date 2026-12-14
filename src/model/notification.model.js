@@ -19,6 +19,7 @@ const notificationSchema = new mongoose.Schema(
                 'company_off',
                 'client_off_approved', 'client_off_rejected', 'client_off_expired',
                 'auto_clock_out',
+                'career_application',
             ],
             required: true,
         },

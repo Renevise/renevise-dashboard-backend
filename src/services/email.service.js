@@ -780,6 +780,66 @@ async function sendRequestExpiredEmployeeEmail({ to, employeeName, requestType, 
     console.log('[Email] Employee expiry email queued. ID:', data?.id);
 }
 
+async function sendCareerApplicationEmail({ application, positionTitle }) {
+    if (!process.env.RESEND_API_KEY) {
+        console.warn('[Email] Skipped: RESEND_API_KEY not set');
+        return;
+    }
+
+    const resend    = new Resend(process.env.RESEND_API_KEY);
+    const to        = process.env.CAREERS_EMAIL || 'careers@renevise.com';
+    const fullName  = `${application.firstName} ${application.lastName}`;
+    const linkedIn  = application.linkedIn
+        ? `<tr><td style="padding:6px 0;font-weight:600;color:#111;width:160px;">LinkedIn</td><td><a href="${application.linkedIn}" style="color:#3E6BFF;">${application.linkedIn}</a></td></tr>`
+        : '';
+
+    const html = `
+<div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;background:#f4f6fb;padding:32px;">
+  <div style="background:linear-gradient(135deg,#1F3BFF,#6C4BFF);padding:24px 28px;border-radius:12px 12px 0 0;">
+    <h2 style="color:#fff;margin:0;font-size:20px;">New Job Application Received</h2>
+    <p style="color:rgba(255,255,255,0.75);margin:6px 0 0;font-size:13px;">Renevise Careers &mdash; Automated Notification</p>
+  </div>
+  <div style="background:#fff;padding:28px 32px;border-radius:0 0 12px 12px;border:1px solid #e0e6ff;border-top:none;">
+    <p style="color:#555;font-size:14px;line-height:1.7;margin:0 0 24px;">
+      A new application has been submitted for the <strong>${positionTitle}</strong> position.
+    </p>
+    <div style="background:#f9faff;border:1px solid #dde4ff;border-radius:10px;padding:18px 22px;margin-bottom:24px;">
+      <table style="width:100%;border-collapse:collapse;font-size:13.5px;color:#444;">
+        <tr><td style="padding:6px 0;font-weight:600;color:#111;width:160px;">Position</td><td>${positionTitle}</td></tr>
+        <tr><td style="padding:6px 0;font-weight:600;color:#111;">Applicant</td><td>${fullName}</td></tr>
+        <tr><td style="padding:6px 0;font-weight:600;color:#111;">Email</td><td><a href="mailto:${application.email}" style="color:#3E6BFF;">${application.email}</a></td></tr>
+        <tr><td style="padding:6px 0;font-weight:600;color:#111;">Phone</td><td>${application.phone}</td></tr>
+        ${linkedIn}
+        <tr>
+          <td style="padding:6px 0;font-weight:600;color:#111;">Status</td>
+          <td><span style="background:rgba(59,130,246,0.12);color:#3E6BFF;font-weight:700;padding:3px 12px;border-radius:20px;font-size:12px;">New</span></td>
+        </tr>
+      </table>
+    </div>
+    <p style="color:#666;font-size:13.5px;line-height:1.7;margin:0 0 24px;">
+      Log in to the Renevise HRMS dashboard to review this application and update its status.
+    </p>
+    <hr style="border:none;border-top:1px solid #eef0ff;margin:0 0 18px;">
+    <p style="color:#aaa;font-size:12px;margin:0;">
+      This is an automated message from <strong>Renevise Careers</strong>. Please do not reply to this email.
+    </p>
+  </div>
+</div>`;
+
+    const { data, error } = await resend.emails.send({
+        from   : FROM_ADDRESS,
+        to,
+        subject: `New Application: ${fullName} — ${positionTitle}`,
+        html,
+    });
+
+    if (error) {
+        console.error('[Email] Career application email failed:', error.name, '-', error.message, '| statusCode:', error.statusCode);
+        throw new Error(error.message);
+    }
+    console.log('[Email] Career application email queued. ID:', data?.id);
+}
+
 module.exports = {
     sendLeaveStatusEmail,
     sendOtpEmail,
@@ -793,4 +853,5 @@ module.exports = {
     sendCorrectionRequestAdminEmail,
     sendAdminReminderEmail,
     sendRequestExpiredEmployeeEmail,
+    sendCareerApplicationEmail,
 };
