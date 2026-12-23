@@ -1,14 +1,17 @@
 {
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "bcrypt": "^6.0.0",
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
     "googleapis": "^191.0.0",
     "jsonwebtoken": "^9.0.3",
+    "mammoth": "^1.13.1",
     "mongoose": "^9.9.1",
     "multer": "^2.2.0",
     "node-cron": "^3.0.3",
+    "pdf-parse": "^2.4.5",
     "resend": "^6.18.1"
   }
 }

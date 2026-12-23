@@ -42,7 +42,7 @@ async function loginUser(req, res) {
 
             process.env.JWT_TOKEN,
             {
-                expiresIn: '1d'
+                expiresIn: '7d'
             }
         )
 

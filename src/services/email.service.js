@@ -789,8 +789,13 @@ async function sendCareerApplicationEmail({ application, positionTitle }) {
     const resend    = new Resend(process.env.RESEND_API_KEY);
     const to        = process.env.CAREERS_EMAIL || 'careers@renevise.com';
     const fullName  = `${application.firstName} ${application.lastName}`;
-    const linkedIn  = application.linkedIn
+
+    const linkedInRow = application.linkedIn
         ? `<tr><td style="padding:6px 0;font-weight:600;color:#111;width:160px;">LinkedIn</td><td><a href="${application.linkedIn}" style="color:#3E6BFF;">${application.linkedIn}</a></td></tr>`
+        : '';
+
+    const currentJobTitleRow = application.currentJobTitle
+        ? `<tr><td style="padding:6px 0;font-weight:600;color:#111;">Current Job Title</td><td>${application.currentJobTitle}</td></tr>`
         : '';
 
     const html = `
@@ -806,10 +811,13 @@ async function sendCareerApplicationEmail({ application, positionTitle }) {
     <div style="background:#f9faff;border:1px solid #dde4ff;border-radius:10px;padding:18px 22px;margin-bottom:24px;">
       <table style="width:100%;border-collapse:collapse;font-size:13.5px;color:#444;">
         <tr><td style="padding:6px 0;font-weight:600;color:#111;width:160px;">Position</td><td>${positionTitle}</td></tr>
-        <tr><td style="padding:6px 0;font-weight:600;color:#111;">Applicant</td><td>${fullName}</td></tr>
+        <tr><td style="padding:6px 0;font-weight:600;color:#111;">Applicant Name</td><td>${fullName}</td></tr>
         <tr><td style="padding:6px 0;font-weight:600;color:#111;">Email</td><td><a href="mailto:${application.email}" style="color:#3E6BFF;">${application.email}</a></td></tr>
         <tr><td style="padding:6px 0;font-weight:600;color:#111;">Phone</td><td>${application.phone}</td></tr>
-        ${linkedIn}
+        ${linkedInRow}
+        <tr><td style="padding:6px 0;font-weight:600;color:#111;">Years of Experience</td><td>${application.yearsOfExperience || '—'}</td></tr>
+        ${currentJobTitleRow}
+        <tr><td style="padding:6px 0;font-weight:600;color:#111;">How They Heard</td><td>${application.hearAboutUs || '—'}</td></tr>
         <tr>
           <td style="padding:6px 0;font-weight:600;color:#111;">Status</td>
           <td><span style="background:rgba(59,130,246,0.12);color:#3E6BFF;font-weight:700;padding:3px 12px;border-radius:20px;font-size:12px;">New</span></td>

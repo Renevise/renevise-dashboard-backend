@@ -12,6 +12,7 @@ const clientOffRoute=require('./routes/client-off.route')
 const profileRoute=require('./routes/profile.route')
 const emailActionRoute=require('./routes/email-action.route')
 const careerRoute=require('./routes/career.route')
+const cvShortlistRoute=require('./routes/cv-shortlist.route')
 const cors=require('cors')
 const app=express()
 
@@ -33,6 +34,7 @@ app.use('/api/client-off',clientOffRoute)
 app.use('/api/profile',profileRoute)
 app.use('/api/email-action',emailActionRoute)
 app.use('/api/career',careerRoute)
+app.use('/api/career',cvShortlistRoute)
 
 
 

@@ -4,10 +4,53 @@ const UserModel           = require('../model/user.model');
 const NotificationModel   = require('../model/notification.model');
 const { sendCareerApplicationEmail } = require('../services/email.service');
 const { uploadCV, getFileMetadata, getFileStream } = require('../services/googleDrive.service');
+const { extractTextFromBuffer }          = require('../services/cvParser.service');
+const { analyzeCV, SHORTLIST_THRESHOLD } = require('../services/aiShortlisting.service');
+const CvShortlistModel = require('../model/cv-shortlist.model');
+
+// Fire-and-forget: analyse the CV against the job requirements after submission.
+// Runs entirely in the background — never affects the HTTP response.
+function triggerShortlisting(application, position, fileBuffer, fileMimeType) {
+    (async () => {
+        try {
+            const cvText = await extractTextFromBuffer(fileBuffer, fileMimeType);
+            const result = await analyzeCV(cvText, position);
+
+            if (!result) return;
+
+            if (result.matchPercentage >= SHORTLIST_THRESHOLD) {
+                await CvShortlistModel.create({
+                    applicationId   : application._id,
+                    positionId      : application.positionId,
+                    positionTitle   : application.positionTitle,
+                    candidateName   : `${application.firstName} ${application.lastName}`,
+                    candidateEmail  : application.email,
+                    cvFileId        : application.cvFileId,
+                    cvFileName      : application.cvFileName,
+                    matchPercentage : result.matchPercentage,
+                    matchedSkills   : result.matchedSkills,
+                    screeningSummary: result.screeningSummary,
+                });
+                console.log(`[AIShortlist] New application ${application._id} shortlisted — ${result.matchPercentage}% match.`);
+            } else {
+                console.log(`[AIShortlist] New application ${application._id} scored ${result.matchPercentage}% — below threshold.`);
+            }
+        } catch (err) {
+            if (err.code === 11000) {
+                console.log(`[AIShortlist] Duplicate shortlist entry skipped for application ${application._id}.`);
+            } else {
+                console.error(`[AIShortlist] Background shortlisting failed for application ${application._id}:`, err.message);
+            }
+        }
+    })();
+}
 
 // POST /api/career/applications — public
 const submitApplication = async (req, res) => {
-    const { positionId, firstName, lastName, email, phone, linkedIn } = req.body;
+    const {
+        positionId, firstName, lastName, email, phone, linkedIn,
+        yearsOfExperience, hearAboutUs, currentJobTitle,
+    } = req.body;
 
     if (!positionId || !firstName?.trim() || !lastName?.trim() || !email?.trim() || !phone?.trim()) {
         return res.status(400).json({ message: 'Missing required fields.' });
@@ -16,6 +59,15 @@ const submitApplication = async (req, res) => {
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(email.trim())) {
         return res.status(400).json({ message: 'Invalid email address.' });
+    }
+
+    if (!yearsOfExperience || !JobApplicationModel.YEARS_OF_EXPERIENCE_VALUES.includes(yearsOfExperience)) {
+        return res.status(400).json({ message: 'Years of experience is required.' });
+    }
+
+    const validHearAboutUs = ['LinkedIn', 'Company Website', 'Referral', 'Job Board', 'Other'];
+    if (!hearAboutUs || !validHearAboutUs.includes(hearAboutUs)) {
+        return res.status(400).json({ message: 'Please select how you heard about this position.' });
     }
 
     const position = await JobPositionModel.findById(positionId);
@@ -44,12 +96,15 @@ const submitApplication = async (req, res) => {
 
     const application = await JobApplicationModel.create({
         positionId,
-        positionTitle : position.title,
-        firstName     : firstName.trim(),
-        lastName      : lastName.trim(),
-        email         : email.trim().toLowerCase(),
-        phone         : phone.trim(),
-        linkedIn      : linkedIn?.trim() || '',
+        positionTitle          : position.title,
+        firstName              : firstName.trim(),
+        lastName               : lastName.trim(),
+        email                  : email.trim().toLowerCase(),
+        phone                  : phone.trim(),
+        linkedIn               : linkedIn?.trim() || '',
+        yearsOfExperience,
+        hearAboutUs,
+        currentJobTitle        : currentJobTitle?.trim() || '',
         cvFileId,
         cvFileName,
     });
@@ -69,7 +124,12 @@ const submitApplication = async (req, res) => {
         });
     }).catch(err => console.error('[Career] Admin fetch error:', err));
 
-    return res.status(201).json({ message: 'Application submitted successfully.', applicationId: application._id });
+    res.status(201).json({ message: 'Application submitted successfully.', applicationId: application._id });
+
+    // Background CV shortlisting — does not block or affect the response above
+    if (req.file?.buffer) {
+        triggerShortlisting(application, position, req.file.buffer, req.file.mimetype);
+    }
 };
 
 // GET /api/career/applications — admin
