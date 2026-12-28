@@ -24,6 +24,12 @@ async function submitClientOff(req, res) {
             return res.status(400).json({ message: 'Invalid date' });
         }
 
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        if (parsed < today) {
+            return res.status(400).json({ message: 'Past dates are not allowed for Client Off requests' });
+        }
+
         const user = await UserModel.findById(userId).select('-password');
         if (!user) return res.status(404).json({ message: 'User not found' });
 

@@ -98,6 +98,13 @@ async function applyLeave(req, res) {
             }
         }
 
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        const fromParsed = new Date(fromDate + 'T00:00:00');
+        if (fromParsed < today) {
+            return res.status(400).json({ message: 'Past dates are not allowed for leave requests' });
+        }
+
         const dow = new Date(fromDate + 'T00:00:00').getDay();
         if ((isHalfDay || isEarlyLeave) && (dow === 0 || dow === 6)) {
             return res.status(400).json({ message: 'Cannot submit this leave type for a weekend day' });
