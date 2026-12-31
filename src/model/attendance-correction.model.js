@@ -16,7 +16,8 @@ const correctionSchema = new mongoose.Schema(
         },
         reviewedBy:    { type: String,   default: null },
         reviewedAt:    { type: Date,     default: null },
-        remindersSent: { type: [String], default: [] },
+        remindersSent:    { type: [String],  default: [] },
+        attendanceApplied: { type: Boolean,  default: false },
     },
     { timestamps: true }
 );

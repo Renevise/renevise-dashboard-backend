@@ -14,6 +14,7 @@ const {
     sendCorrectionStatusEmail,
 } = require('../services/email.service');
 const { syncLeaveRequestToSnow, syncOvertimeToSnow } = require('../services/servicenow.service');
+const { applyAttendanceCorrectionApproval } = require('../services/correction-approval.service');
 
 const REQUEST_LABELS = {
     leave     : 'Leave Request',
@@ -300,10 +301,16 @@ async function applyReview(requestType, record, status, adminUserName) {
         case 'correction': {
             const updated = await CorrectionModel.findOneAndUpdate(
                 { _id: record._id, status: 'Pending' },
-                reviewFields,
+                { ...reviewFields, attendanceApplied: false },
                 { new: true }
             );
             if (!updated) return null;
+
+            if (status === 'Approved') {
+                await applyAttendanceCorrectionApproval(record);
+                CorrectionModel.findByIdAndUpdate(updated._id, { attendanceApplied: true })
+                    .catch(e => console.error('[EmailAction] Correction attendanceApplied flag failed:', e.message));
+            }
 
             NotificationModel.create({
                 userId      : record.userId,

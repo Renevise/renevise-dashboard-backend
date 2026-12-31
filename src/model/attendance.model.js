@@ -81,6 +81,10 @@ const attendanceSchema = new mongoose.Schema(
             type: String,
             default: null,
         },
+        snowAttendanceSysId: {
+            type: String,
+            default: null,
+        },
     },
     { timestamps: true }
 );

@@ -181,6 +181,102 @@ async function postAttendanceToSnow({ snowSysId, userEmail, clockInMs, clockOutM
     console.log(`[ServiceNow] Attendance synced — record sys_id: ${data.result?.sys_id}`);
 }
 
+async function resolveAttendanceLogSysId(employeeSysId, date) {
+    try {
+        const url =
+            `${getBase()}${ATTENDANCE_TABLE}` +
+            `?sysparm_query=employee=${encodeURIComponent(employeeSysId)}^log_date=${encodeURIComponent(date)}` +
+            `&sysparm_fields=sys_id&sysparm_limit=1`;
+        const res = await fetch(url, {
+            headers: { Authorization: basicAuthHeader(), Accept: 'application/json' },
+        });
+        if (!res.ok) return null;
+        const data = await res.json();
+        return data.result?.[0]?.sys_id ?? null;
+    } catch {
+        return null;
+    }
+}
+
+async function syncAttendanceToSnow({ snowSysId, userEmail, clockInMs, clockOutMs, date, locationType, status, department, breakMinutes, shiftDurationMins, snowAttendanceSysId }) {
+    const base     = getBase();
+    const username = process.env.SERVICENOW_USERNAME;
+    const password = process.env.SERVICENOW_PASSWORD;
+
+    if (!base || !username || !password) {
+        console.warn('[ServiceNow] Skipped: SERVICENOW_* env vars not configured');
+        return null;
+    }
+
+    let empSysId = snowSysId ?? null;
+    if (!empSysId) {
+        empSysId = await resolveSnowSysId(userEmail);
+    }
+    if (!empSysId) {
+        console.warn('[ServiceNow] No sys_user found for employee — sync skipped');
+        return null;
+    }
+
+    const workMode   = locationType === 'remote' ? 'remote' : 'office';
+    const isHalfDay  = (status === 'Half Day' || status === 'Early Leave') ? 'true' : 'false';
+    const snowStatus = toSnowStatus(status);
+    const deptSysId  = await resolveSnowDepartmentSysId(department);
+
+    const payload = {
+        employee:            empSysId,
+        log_date:            date,
+        clock_in:            msToUtcDatetime(clockInMs),
+        clock_out:           msToUtcDatetime(clockOutMs),
+        work_mode:           workMode,
+        status:              snowStatus,
+        is_half_day:         isHalfDay,
+        u_break_minutes:     breakMinutes ?? 0,
+        shift_duration_mins: shiftDurationMins ?? 0,
+        device_type:         'Desktop',
+        source:              'System',
+        notes:               'Auto-synced from Renevise HRMS',
+        ...(deptSysId ? { department: deptSysId } : {}),
+    };
+
+    if (snowAttendanceSysId) {
+        const res = await fetch(`${base}${ATTENDANCE_TABLE}/${snowAttendanceSysId}`, {
+            method: 'PATCH',
+            headers: { Authorization: basicAuthHeader(), 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: JSON.stringify(payload),
+        });
+        if (!res.ok) { const text = await res.text(); throw new Error(`ServiceNow PATCH failed (${res.status}): ${text}`); }
+        const data = await res.json();
+        const sysId = data.result?.sys_id ?? snowAttendanceSysId;
+        console.log(`[ServiceNow] Attendance PATCHED — sys_id: ${sysId}`);
+        return sysId;
+    }
+
+    const existingSysId = await resolveAttendanceLogSysId(empSysId, date);
+    if (existingSysId) {
+        const res = await fetch(`${base}${ATTENDANCE_TABLE}/${existingSysId}`, {
+            method: 'PATCH',
+            headers: { Authorization: basicAuthHeader(), 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: JSON.stringify(payload),
+        });
+        if (!res.ok) { const text = await res.text(); throw new Error(`ServiceNow PATCH (lookup) failed (${res.status}): ${text}`); }
+        const data = await res.json();
+        const sysId = data.result?.sys_id ?? existingSysId;
+        console.log(`[ServiceNow] Attendance PATCHED (lookup) — sys_id: ${sysId}`);
+        return sysId;
+    }
+
+    const res = await fetch(`${base}${ATTENDANCE_TABLE}`, {
+        method:  'POST',
+        headers: { Authorization: basicAuthHeader(), 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(payload),
+    });
+    if (!res.ok) { const text = await res.text(); throw new Error(`ServiceNow POST failed (${res.status}): ${text}`); }
+    const data = await res.json();
+    const sysId = data.result?.sys_id ?? null;
+    console.log(`[ServiceNow] Attendance CREATED — sys_id: ${sysId}`);
+    return sysId;
+}
+
 function toSnowLeaveType(mongoLeaveType) {
     const t = (mongoLeaveType || '').toLowerCase();
     if (t.includes('sick'))   return 'sick';
@@ -413,4 +509,4 @@ async function syncOvertimeToSnow({ overtime, snowOvertimeId }) {
     }
 }
 
-module.exports = { syncEmployeeToSnow, postAttendanceToSnow, syncLeaveRequestToSnow, syncOvertimeToSnow };
+module.exports = { syncEmployeeToSnow, postAttendanceToSnow, syncAttendanceToSnow, syncLeaveRequestToSnow, syncOvertimeToSnow };

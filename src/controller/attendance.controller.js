@@ -3,7 +3,7 @@ const UserModel       = require('../model/user.model');
 const CompanyOffModel = require('../model/company-off.model');
 const LeaveModel      = require('../model/leave.model');
 const ClientOffModel  = require('../model/client-off.model');
-const { postAttendanceToSnow } = require('../services/servicenow.service');
+const { syncAttendanceToSnow } = require('../services/servicenow.service');
 const { DEPT_CUTOFF_MINUTES, DEPT_MIN_HOURS_FULL_DAY, DEPT_MIN_HOURS_HALF_DAY, getShiftEndMs } = require('../config/shiftConfig');
 
 function pktMinutes(ms) {
@@ -132,17 +132,23 @@ async function clockOut(req, res) {
             { new: true }
         );
 
-        postAttendanceToSnow({
-            snowSysId   : user.serviceNowSysId ?? null,
-            userEmail   : user.email,
-            clockInMs   : record.clockInMs,
+        syncAttendanceToSnow({
+            snowSysId          : user.serviceNowSysId ?? null,
+            userEmail          : user.email,
+            clockInMs          : record.clockInMs,
             clockOutMs,
-            date        : updated.date,
-            locationType: updated.locationType,
+            date               : updated.date,
+            locationType       : updated.locationType,
             status,
-            department  : user.department ?? null,
+            department         : user.department ?? null,
             breakMinutes,
             shiftDurationMins,
+            snowAttendanceSysId: record.snowAttendanceSysId ?? null,
+        }).then(sysId => {
+            if (sysId) {
+                AttendanceModel.findByIdAndUpdate(updated._id, { snowAttendanceSysId: sysId })
+                    .catch(err => console.error('[ServiceNow] snowAttendanceSysId save failed:', err.message));
+            }
         }).catch(err => console.error('[ServiceNow] Sync failed:', err.message));
 
         return res.status(200).json({ message: 'Clocked out successfully', record: updated });

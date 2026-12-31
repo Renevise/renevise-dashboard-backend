@@ -17,6 +17,8 @@ const {
     getApplicationById,
     updateApplicationStatus,
     downloadCV,
+    deleteApplication,
+    deleteAllApplications,
 } = require('../controller/job-application.controller');
 const { googleAuthHandler, googleCallbackHandler } = require('../controller/googleOAuth.temp');
 const authenticate = require('../middleware/authenticate');
@@ -51,8 +53,10 @@ careerRoute.patch('/positions/:id/toggle', authenticate, authorize('admin'), tog
 careerRoute.put('/settings',               authenticate, authorize('admin'), updateSettings);
 
 careerRoute.get('/applications',                  authenticate, authorize('admin'), getApplications);
+careerRoute.delete('/applications',               authenticate, authorize('admin'), deleteAllApplications);
 careerRoute.get('/applications/:id',              authenticate, authorize('admin'), getApplicationById);
 careerRoute.patch('/applications/:id/status',     authenticate, authorize('admin'), updateApplicationStatus);
-careerRoute.get('/applications/:id/cv',           authenticate, authorize('admin'), downloadCV);
+careerRoute.get('/applications/:id/cv',            authenticate, authorize('admin'), downloadCV);
+careerRoute.delete('/applications/:id',            authenticate, authorize('admin'), deleteApplication);
 
 module.exports = careerRoute;

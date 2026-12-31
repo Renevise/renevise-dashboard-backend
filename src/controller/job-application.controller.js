@@ -3,7 +3,7 @@ const JobPositionModel    = require('../model/job-position.model');
 const UserModel           = require('../model/user.model');
 const NotificationModel   = require('../model/notification.model');
 const { sendCareerApplicationEmail } = require('../services/email.service');
-const { uploadCV, getFileMetadata, getFileStream } = require('../services/googleDrive.service');
+const { uploadCV, getFileMetadata, getFileStream, deleteCV } = require('../services/googleDrive.service');
 const { extractTextFromBuffer }          = require('../services/cvParser.service');
 const { analyzeCV, SHORTLIST_THRESHOLD } = require('../services/aiShortlisting.service');
 const CvShortlistModel = require('../model/cv-shortlist.model');
@@ -189,4 +189,41 @@ const downloadCV = async (req, res) => {
     stream.pipe(res);
 };
 
-module.exports = { submitApplication, getApplications, getApplicationById, updateApplicationStatus, downloadCV };
+// DELETE /api/career/applications/:id — admin
+const deleteApplication = async (req, res) => {
+    const application = await JobApplicationModel.findById(req.params.id);
+    if (!application) return res.status(404).json({ message: 'Application not found.' });
+
+    if (application.cvFileId) {
+        try {
+            await deleteCV(application.cvFileId);
+        } catch (err) {
+            const status = err.status ?? err.code;
+            if (status !== 404) {
+                console.error('[Career] Google Drive CV delete error:', err.message);
+                return res.status(500).json({ message: 'Failed to delete CV from storage.' });
+            }
+        }
+    }
+
+    await CvShortlistModel.deleteMany({ applicationId: req.params.id });
+    await JobApplicationModel.findByIdAndDelete(req.params.id);
+
+    return res.json({ message: 'Application deleted successfully.' });
+};
+
+// DELETE /api/career/applications — admin
+const deleteAllApplications = async (req, res) => {
+    const applications = await JobApplicationModel.find({ cvFileId: { $ne: null } }).select('cvFileId').lean();
+
+    await Promise.allSettled(
+        applications.map(app => deleteCV(app.cvFileId).catch(() => {}))
+    );
+
+    await CvShortlistModel.deleteMany({});
+    await JobApplicationModel.deleteMany({});
+
+    return res.json({ message: 'All applications deleted successfully.' });
+};
+
+module.exports = { submitApplication, getApplications, getApplicationById, updateApplicationStatus, downloadCV, deleteApplication, deleteAllApplications };

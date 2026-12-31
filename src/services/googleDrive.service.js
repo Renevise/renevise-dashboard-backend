@@ -45,4 +45,9 @@ async function getFileStream(fileId) {
     return response.data;
 }
 
-module.exports = { uploadCV, getFileMetadata, getFileStream };
+async function deleteCV(fileId) {
+    const drive = createDriveClient();
+    await drive.files.delete({ fileId });
+}
+
+module.exports = { uploadCV, getFileMetadata, getFileStream, deleteCV };

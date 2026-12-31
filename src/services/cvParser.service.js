@@ -1,5 +1,5 @@
-const pdfParse = require('pdf-parse');
-const mammoth  = require('mammoth');
+const { PDFParse } = require('pdf-parse');
+const mammoth      = require('mammoth');
 
 const MIN_USEFUL_LENGTH = 100;
 
@@ -25,9 +25,10 @@ async function extractTextFromBuffer(buffer, mimeType) {
 }
 
 async function extractFromPdf(buffer) {
+    const parser = new PDFParse({ data: buffer });
     try {
-        const data = await pdfParse(buffer);
-        const text = (data.text || '').trim();
+        const result = await parser.getText();
+        const text   = (result.text || '').trim();
 
         if (text.length < MIN_USEFUL_LENGTH) {
             console.warn('[CVParser] PDF text extraction returned very little content — likely a scanned image PDF.');
@@ -38,6 +39,8 @@ async function extractFromPdf(buffer) {
     } catch (err) {
         console.error('[CVParser] PDF parsing failed:', err.message);
         return '';
+    } finally {
+        await parser.destroy().catch(() => {});
     }
 }
 
